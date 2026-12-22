@@ -10,12 +10,24 @@ describe('RnDate - Edge Cases and Issues', () => {
       expect(date.toString()).toBe('Invalid Date');
     });
 
-    it('should handle malformed date strings (JS rolls over invalid dates)', () => {
-      // JavaScript rolls over invalid dates instead of returning Invalid Date
-      const date = new RnDate('2022-13-45'); // Invalid month and day
-      const nativeDate = new Date('2022-13-45');
-      // Both should roll over to the next year
-      expect(date.getTime()).toBe(nativeDate.getTime());
+    it.each([
+      '2022-13-45',
+      '2022-1x-01',
+      '2022-01-1x',
+      '2022x-01-01 10:00:00',
+      '2022-01-01 25:00:00',
+      '2022-01-01 24:00:01',
+      '2022-01-01 12:60:00',
+      '2022-01-01 12:00:60',
+      '2022-01-01 12:00:00-01:60',
+    ])('should not accept "%s", like the native Date', (value) => {
+      expect(new Date(value).getTime()).toBeNaN();
+      expect(new RnDate(value).isValid()).toBe(false);
+    });
+
+    it('should not accept an offset of more than 23:59, which ECMAScript excludes', () => {
+      expect(new RnDate('2022-01-01 12:00:00+23:59').isValid()).toBe(true);
+      expect(new RnDate('2022-01-01 12:00:00+24:00').isValid()).toBe(false);
     });
 
     it('should handle partial date strings', () => {

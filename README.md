@@ -114,6 +114,8 @@ const invalid = new RnDate('invalid-date');
 console.log(invalid.toString()); // "Invalid Date"
 ```
 
+A time that does not exist, such as `25:00:00`, is an Invalid Date. A day from 29 to 31 that its month does not have moves to the next month, as in the `Date` constructor of V8: `2022-02-30` is March 2.
+
 ### Static methods
 
 #### `RnDate.from(value: Date | number): RnDate`

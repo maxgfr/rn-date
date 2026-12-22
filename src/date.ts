@@ -5,6 +5,9 @@ type TimeValues = [
   milliseconds: number,
 ];
 
+// parseInt would read "1x" as 1
+const DATE_PATTERN = /^\d+-\d{1,2}-\d{1,2}$/;
+
 const TIME_PATTERN =
   /^\s*(\d{1,2})(?::(\d{1,2})(?::(\d{1,2})(?:\.(\d+))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
 
@@ -20,14 +23,27 @@ function toUTCTime(
   return date.setUTCHours(...timeValues);
 }
 
-// Milliseconds ahead of UTC for "Z", "+02", "+0200" or "+02:00"
+function isTimeOfDay([hours, minutes, seconds, milliseconds]: TimeValues) {
+  if (hours === 24) {
+    // The end of the day
+    return minutes + seconds + milliseconds === 0;
+  }
+  return hours < 24 && minutes < 60 && seconds < 60;
+}
+
+// Milliseconds ahead of UTC for "Z", "+02", "+0200" or "+02:00", NaN when there
+// is no such offset
 function parseOffset(offset: string): number {
   if (offset.toUpperCase() === 'Z') {
     return 0;
   }
   const digits = offset.replace(/\D/g, '').padEnd(4, '0');
-  const minutes = Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2));
-  return (offset[0] === '-' ? -minutes : minutes) * 60000;
+  const hours = Number(digits.slice(0, 2));
+  const minutes = Number(digits.slice(2));
+  if (hours > 23 || minutes > 59) {
+    return NaN;
+  }
+  return (offset[0] === '-' ? -1 : 1) * (hours * 60 + minutes) * 60000;
 }
 
 /**
@@ -115,7 +131,7 @@ export class RnDate extends Date {
 
       // Parse date components (YYYY-MM-DD)
       const dateComponents = datePart.split('-');
-      if (dateComponents.length !== 3) {
+      if (!DATE_PATTERN.test(datePart)) {
         // Invalid format, fall back to native parsing
         const tempDate = new Date(trimmedDate);
         this.setTime(tempDate.getTime());
@@ -163,6 +179,11 @@ export class RnDate extends Date {
         Number(fraction.padEnd(3, '0').substring(0, 3)),
       ];
 
+      // Like the native Date, no 25:00 and no 12:60: leave as Invalid Date
+      if (!isTimeOfDay(timeValues)) {
+        return;
+      }
+
       if (offset) {
         this.setTime(
           toUTCTime(year, month, day, timeValues) - parseOffset(offset),
@@ -180,7 +201,7 @@ export class RnDate extends Date {
 
     // Check for date-only format (YYYY-MM-DD)
     const dateComponents = trimmedDate.split('-');
-    if (dateComponents.length === 3) {
+    if (DATE_PATTERN.test(trimmedDate)) {
       const [yearStr, monthStr, dayStr] = dateComponents;
       const year = parseInt(yearStr, 10);
       const monthValue = parseInt(monthStr, 10); // 1-based month
