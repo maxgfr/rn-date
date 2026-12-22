@@ -1,7 +1,21 @@
 /**
  * Additional tests to expose potential issues in RnDate implementation
  */
+import { transformFileSync } from '@swc/core';
+import { execFileSync } from 'child_process';
 import { RnDate } from '../date';
+
+/** Parses values in another time zone, which a running test cannot change. */
+function parseIn(timeZone: string, values: string[]): string[] {
+  const { code } = transformFileSync('src/date.ts');
+  const script = `${code}
+    const values = ${JSON.stringify(values)};
+    const dates = values.map((value) => new exports.RnDate(value));
+    console.log(JSON.stringify(dates.map((date) => date.toDateTimeFormat())));`;
+  const env = { ...process.env, TZ: timeZone };
+  const output = execFileSync(process.execPath, ['-e', script], { env });
+  return JSON.parse(output.toString());
+}
 
 describe('RnDate - Edge Cases and Issues', () => {
   describe('Invalid input handling', () => {
@@ -28,6 +42,28 @@ describe('RnDate - Edge Cases and Issues', () => {
     it('should not accept an offset of more than 23:59, which ECMAScript excludes', () => {
       expect(new RnDate('2022-01-01 12:00:00+23:59').isValid()).toBe(true);
       expect(new RnDate('2022-01-01 12:00:00+24:00').isValid()).toBe(false);
+    });
+
+    it.each([
+      '2022-01-01 12:00:00+24:0',
+      '2022-01-01 12:00:00-24:00',
+      '2022-01-01 12:00:00 +24',
+      '2022-01-01 12:00:00 GMT+24:00',
+      '2022-01-01 5:04 PM +24:00',
+      '2022-01-01 12:00:00 GMT+2400 (Nowhere)',
+    ])('should not accept the offset of "%s"', (value) => {
+      expect(new RnDate(value).isValid()).toBe(false);
+    });
+
+    it.each([
+      '0001-01-32',
+      '0001-13-01',
+      '0001-01-032',
+      '0001-01-32 10:00:00',
+      '0031-02-32 5:04 PM',
+      '0001/01/32',
+    ])('should not turn "%s" into another year', (value) => {
+      expect(new RnDate(value).isValid()).toBe(false);
     });
 
     it('should handle partial date strings', () => {
@@ -97,6 +133,12 @@ describe('RnDate - Edge Cases and Issues', () => {
       expect(date.isValid()).toBe(true);
     });
 
+    it('should accept null as the current date', () => {
+      const value: string | null = null;
+      const age = Date.now() - new RnDate(value).getTime();
+      expect(Math.abs(age)).toBeLessThan(10000);
+    });
+
     it('should handle empty string as Invalid Date', () => {
       const date = new RnDate('');
       const nativeDate = new Date('');
@@ -144,8 +186,12 @@ describe('RnDate - Edge Cases and Issues', () => {
     });
 
     it('should handle single-digit month', () => {
-      const date = new RnDate('2022-06-15');
-      expect(date.getMonth()).toBe(5);
+      expect(new RnDate('2022-6-15').toISOString()).toBe(
+        '2022-06-15T00:00:00.000Z',
+      );
+      expect(new RnDate('2022-6-5 7:08:09').toDateTimeFormat()).toBe(
+        '2022-06-05 07:08:09',
+      );
     });
 
     it('should handle zero-padded month', () => {
@@ -191,6 +237,33 @@ describe('RnDate - Edge Cases and Issues', () => {
     });
   });
 
+  describe('Local times that do not exist', () => {
+    it('should move forward like the native Date', () => {
+      const date = new RnDate('2022-03-27 02:30:00');
+      expect(date.toDateTimeFormat()).toBe('2022-03-27 03:30:00');
+      expect(date.getTime()).toBe(new Date('2022-03-27T02:30:00').getTime());
+    });
+
+    it('should skip only one day where a time zone skipped one', () => {
+      // Samoa went from December 29 to December 31, 2011
+      const values = [
+        '2011-12-29 24:00:00',
+        '2011-12-30 10:00:00',
+        '2011-12-30 24:00:00',
+        '2011-12-31 24:00:00',
+      ];
+      expect(parseIn('Pacific/Apia', values)).toEqual([
+        '2011-12-31 00:00:00',
+        '2011-12-31 10:00:00',
+        '2011-12-31 00:00:00',
+        '2012-01-01 00:00:00',
+      ]);
+      expect(parseIn('Pacific/Kwajalein', ['1993-08-21 24:00:00'])).toEqual([
+        '1993-08-22 00:00:00',
+      ]);
+    });
+  });
+
   describe('DateTime with an offset or another time format', () => {
     it.each([
       ['2022-01-01 10:00:00Z', '2022-01-01T10:00:00.000Z'],
@@ -198,6 +271,18 @@ describe('RnDate - Edge Cases and Issues', () => {
       ['2022-01-01 10:00:00.250-0530', '2022-01-01T15:30:00.250Z'],
       ['2022-01-01 10:00:00+00', '2022-01-01T10:00:00.000Z'],
     ])('should read the offset of %s', (value, expected) => {
+      expect(new RnDate(value).toISOString()).toBe(expected);
+    });
+
+    it.each([
+      ['2022-01-01 12:00:00+2', '2022-01-01T10:00:00.000Z'],
+      ['2022-01-01 12:00:00+2:00', '2022-01-01T10:00:00.000Z'],
+      ['2022-01-01 12:00:00+530', '2022-01-01T06:30:00.000Z'],
+      ['2022-01-01 12:00:00 GMT-23:59', '2022-01-02T11:59:00.000Z'],
+      ['2022-01-01 5:04 PM +02:00', '2022-01-01T15:04:00.000Z'],
+      ['10:00 2022-01-30', '2022-01-30T09:00:00.000Z'],
+    ])('should keep the native result for %s', (value, expected) => {
+      expect(new Date(value).toISOString()).toBe(expected);
       expect(new RnDate(value).toISOString()).toBe(expected);
     });
 
@@ -214,6 +299,35 @@ describe('RnDate - Edge Cases and Issues', () => {
       expect(new RnDate('0099-06-01 12:00:00').toDateTimeFormat()).toBe(
         '0099-06-01 12:00:00',
       );
+    });
+  });
+
+  describe('Years below 100 in the other time formats', () => {
+    it.each([
+      ['0099-01-01 05:04:03 PM', '0099-01-01 17:04:03'],
+      ['0050-12-31 12:30 AM', '0050-12-31 00:30:00'],
+      ['0032-02-29 5:04 PM', '0032-02-29 17:04:00'],
+      ['0001-01-01 5:04 PM', '0001-01-01 17:04:00'],
+      ['0000-02-29 5:04 PM', '0000-02-29 17:04:00'],
+    ])('should keep the year of %s', (value, expected) => {
+      expect(new RnDate(value).toDateTimeFormat()).toBe(expected);
+    });
+
+    it('should keep the year next to a time zone name', () => {
+      expect(new RnDate('0099-01-01 05:04:03 GMT').toISOString()).toBe(
+        '0099-01-01T05:04:03.000Z',
+      );
+    });
+  });
+
+  describe('Years before 0', () => {
+    it('should have the minus sign before the padded year', () => {
+      const date = new RnDate('0000-01-01 00:00:00+01:00');
+      expect(date.toDateFormat()).toBe('-0001-12-31');
+      const local = new RnDate('-000044-03-15T12:00:00');
+      expect(local.toLocalDateFormat()).toBe('-0044-03-15');
+      expect(local.toDateTimeFormat()).toBe('-0044-03-15 12:00:00');
+      expect(new RnDate('0000-01-01').toDateFormat()).toBe('0000-01-01');
     });
   });
 

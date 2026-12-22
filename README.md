@@ -77,12 +77,12 @@ date.getTime();          // 1641053043000
 
 ### Constructor
 
-#### `new RnDate(dateString?: string)`
+#### `new RnDate(dateString?: string | null)`
 
 Creates a new RnDate instance.
 
 **Parameters:**
-- `dateString` (`string | undefined`) - The date string to parse
+- `dateString` (`string | null | undefined`) - The date string to parse
 
 **Supported formats:**
 - `YYYY-MM-DD` - Date only (parsed as UTC)
@@ -91,7 +91,7 @@ Creates a new RnDate instance.
 - `undefined` or `null` - Current date and time
 
 **Throws:**
-- `TypeError` - If `dateString` is not a string or undefined
+- `TypeError` - If `dateString` is not a string, `undefined` or `null`
 
 **Examples:**
 
@@ -114,7 +114,9 @@ const invalid = new RnDate('invalid-date');
 console.log(invalid.toString()); // "Invalid Date"
 ```
 
-A time that does not exist, such as `25:00:00`, is an Invalid Date. A day from 29 to 31 that its month does not have moves to the next month, as in the `Date` constructor of V8: `2022-02-30` is March 2.
+A time of day that does not exist, such as `25:00:00`, is an Invalid Date, and so is an offset beyond `±23:59`. A local time that the clocks skip moves forward by the skipped duration, as in the native `Date`: in Paris, where the clocks went from 2:00 to 3:00 on 2022-03-27, `2022-03-27 02:30:00` is 3:30.
+
+A day from 29 to 31 that its month does not have moves to the next month, as in the `Date` constructor of V8: `2022-02-30` is March 2.
 
 ### Static methods
 

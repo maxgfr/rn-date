@@ -31,19 +31,75 @@ function isTimeOfDay([hours, minutes, seconds, milliseconds]: TimeValues) {
   return hours < 24 && minutes < 60 && seconds < 60;
 }
 
-// Milliseconds ahead of UTC for "Z", "+02", "+0200" or "+02:00", NaN when there
-// is no such offset
+// Local time, set in one step: a time that does not exist (clocks going forward,
+// day skipped by a time zone) moves forward once, like the native Date
+function toLocalTime(
+  year: number,
+  month: number,
+  day: number,
+  [hours, minutes, seconds, milliseconds]: TimeValues,
+): number {
+  // 24:00:00 is the next midnight
+  const nextDay = Math.floor(hours / 24);
+  const date = new Date(
+    2000,
+    0,
+    1,
+    hours % 24,
+    minutes,
+    seconds,
+    milliseconds,
+  );
+  // The Date constructor reads the years 0 to 99 as 1900 to 1999
+  return date.setFullYear(year, month, day + nextDay);
+}
+
+// Milliseconds ahead of UTC for "Z", "+2", "+02", "+0200" or "+02:00", NaN when
+// there is no such offset
 function parseOffset(offset: string): number {
   if (offset.toUpperCase() === 'Z') {
     return 0;
   }
-  const digits = offset.replace(/\D/g, '').padEnd(4, '0');
-  const hours = Number(digits.slice(0, 2));
-  const minutes = Number(digits.slice(2));
+  const parts = offset.match(
+    /^[+-](\d+?)(?::(\d+)|(\d\d))?$/,
+  ) as RegExpMatchArray;
+  const hours = Number(parts[1]);
+  const minutes = Number(parts[2] || parts[3] || 0);
   if (hours > 23 || minutes > 59) {
     return NaN;
   }
   return (offset[0] === '-' ? -1 : 1) * (hours * 60 + minutes) * 60000;
+}
+
+// Parses the other formats with the native Date, without two mistakes of V8
+function parseNative(text: string): number {
+  // It accepts offsets that do not exist, such as +24:0 or GMT+24:00. An offset
+  // comes after a time, and before an optional "(Central European Time)"
+  const main = text.split('(')[0].trim();
+  const offset = main
+    .slice(main.indexOf(':'))
+    .match(/^:[^+-]*([+-]\d+(?::\d+)?)$/);
+  if (offset && isNaN(parseOffset(offset[1]))) {
+    return NaN;
+  }
+
+  // It reads the years 0000 to 0099 as 1950 to 2049, or as a day or a month. The
+  // calendar repeats every 400 years: read the same date in the years 400 to 499
+  if (/^00\d\d[-/]/.test(text)) {
+    const date = new Date(text.replace('00', '04'));
+    return date.setUTCFullYear(date.getUTCFullYear() - 400);
+  }
+  return new Date(text).getTime();
+}
+
+function formatDate(year: number, month: number, day: number): string {
+  const sign = year < 0 ? '-' : '';
+  const digits = [
+    String(Math.abs(year)).padStart(4, '0'),
+    String(month + 1).padStart(2, '0'),
+    String(day).padStart(2, '0'),
+  ];
+  return sign + digits.join('-');
 }
 
 /**
@@ -71,13 +127,14 @@ export class RnDate extends Date {
   /**
    * Creates a new RnDate instance.
    *
-   * @param {string | undefined} dateString - The date string to parse. Supports formats:
+   * @param {string | null | undefined} dateString - The date string to parse. Supports formats:
    *   - YYYY-MM-DD (date only)
    *   - YYYY-MM-DD HH:MM:SS (date and time separated by space, local time
    *     unless it ends with Z or an offset such as +02:00)
    *   - YYYY-MM-DDTHH:MM:SS.sssZ (ISO 8601 format)
-   *   - If undefined or empty, creates a date with the current date and time
-   * @throws {TypeError} If dateString is not a string or undefined
+   *   - If undefined or null, creates a date with the current date and time
+   *     (an empty string gives an Invalid Date)
+   * @throws {TypeError} If dateString is not a string, undefined or null
    *
    * @example
    * ```ts
@@ -87,11 +144,11 @@ export class RnDate extends Date {
    * new RnDate('2022-01-01T00:00:00.000Z') // ISO format
    * ```
    */
-  constructor(dateString?: string) {
+  constructor(dateString?: string | null) {
     // Initialize with NaN, will be set below
     super(NaN);
 
-    // Handle undefined
+    // Handle undefined and null
     if (dateString === undefined || dateString === null) {
       this.setTime(Date.now());
       return;
@@ -116,8 +173,7 @@ export class RnDate extends Date {
     // Check for ISO format (contains 'T')
     if (trimmedDate.includes('T')) {
       // ISO format - let native Date handle it
-      const tempDate = new Date(trimmedDate);
-      this.setTime(tempDate.getTime());
+      this.setTime(parseNative(trimmedDate));
       return;
     }
 
@@ -133,8 +189,7 @@ export class RnDate extends Date {
       const dateComponents = datePart.split('-');
       if (!DATE_PATTERN.test(datePart)) {
         // Invalid format, fall back to native parsing
-        const tempDate = new Date(trimmedDate);
-        this.setTime(tempDate.getTime());
+        this.setTime(parseNative(trimmedDate));
         return;
       }
 
@@ -154,8 +209,7 @@ export class RnDate extends Date {
         day > 31
       ) {
         // Invalid date, fall back to native parsing
-        const tempDate = new Date(trimmedDate);
-        this.setTime(tempDate.getTime());
+        this.setTime(parseNative(trimmedDate));
         return;
       }
 
@@ -165,8 +219,7 @@ export class RnDate extends Date {
       const time = timePart.match(TIME_PATTERN);
       if (!time) {
         // Another time format (e.g. "5:04 PM"), fall back to native parsing
-        const tempDate = new Date(trimmedDate);
-        this.setTime(tempDate.getTime());
+        this.setTime(parseNative(trimmedDate));
         return;
       }
       const [, hours, minutes = '0', seconds = '0', fraction = '', offset] =
@@ -192,10 +245,7 @@ export class RnDate extends Date {
       }
 
       // Use local time for space-separated datetime (matching native behavior)
-      const tempDate = new Date(2000, 0, 1);
-      // The Date constructor reads the years 0 to 99 as 1900 to 1999
-      tempDate.setFullYear(year, month, day);
-      this.setTime(tempDate.setHours(...timeValues));
+      this.setTime(toLocalTime(year, month, day, timeValues));
       return;
     }
 
@@ -231,8 +281,7 @@ export class RnDate extends Date {
     }
 
     // Fallback: try native parsing for any other format
-    const tempDate = new Date(trimmedDate);
-    this.setTime(tempDate.getTime());
+    this.setTime(parseNative(trimmedDate));
   }
 
   /**
@@ -289,10 +338,11 @@ export class RnDate extends Date {
    * ```
    */
   toDateFormat(): string {
-    const year = String(this.getUTCFullYear()).padStart(4, '0');
-    const month = String(this.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(this.getUTCDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return formatDate(
+      this.getUTCFullYear(),
+      this.getUTCMonth(),
+      this.getUTCDate(),
+    );
   }
 
   /**
@@ -309,10 +359,7 @@ export class RnDate extends Date {
    * ```
    */
   toLocalDateFormat(): string {
-    const year = String(this.getFullYear()).padStart(4, '0');
-    const month = String(this.getMonth() + 1).padStart(2, '0');
-    const day = String(this.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return formatDate(this.getFullYear(), this.getMonth(), this.getDate());
   }
 
   /**
