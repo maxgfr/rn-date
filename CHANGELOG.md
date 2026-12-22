@@ -1,3 +1,15 @@
+# [1.2.0](https://github.com/[secure]/[secure]/compare/v1.1.1...v1.2.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* format local dates and read offsets correctly ([25f9219](https://github.com/[secure]/[secure]/commit/25f9219fe64f13863d2fafa890f5f4051039b3eb))
+
+
+### Features
+
+* add RnDate.from and toLocalDateFormat ([1cedf32](https://github.com/[secure]/[secure]/commit/1cedf3211b6e85cb7c71ec03f38c56a0e5d19535))
+
 ## [1.0.1](https://github.com/maxgfr/rn-date/compare/v1.0.0...v1.0.1) (2022-12-03)
 
 
