@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/[secure]/[secure]/compare/v1.2.0...v1.2.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* reject impossible times and digits mixed with letters ([f495a22](https://github.com/[secure]/[secure]/commit/f495a227e4bfb160775a8c30223e66c64db75f06))
+
 # [1.2.0](https://github.com/[secure]/[secure]/compare/v1.1.1...v1.2.0) (2026-12-22)
 
 
