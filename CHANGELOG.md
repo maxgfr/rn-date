@@ -1,3 +1,10 @@
+## [1.2.2](https://github.com/maxgfr/rn-date/compare/v1.2.1...v1.2.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* keep the year, the day and the offset of the text ([b3ace71](https://github.com/maxgfr/rn-date/commit/b3ace713a022824b5f06b696b69b6489f1014441))
+
 ## [1.2.1](https://github.com/maxgfr/rn-date/compare/v1.2.0...v1.2.1) (2026-12-22)
 
 
