@@ -1,3 +1,35 @@
+type TimeValues = [
+  hours: number,
+  minutes: number,
+  seconds: number,
+  milliseconds: number,
+];
+
+const TIME_PATTERN =
+  /^\s*(\d{1,2})(?::(\d{1,2})(?::(\d{1,2})(?:\.(\d+))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+
+function toUTCTime(
+  year: number,
+  month: number,
+  day: number,
+  timeValues: TimeValues = [0, 0, 0, 0],
+): number {
+  const date = new Date(0);
+  // Date.UTC reads the years 0 to 99 as 1900 to 1999
+  date.setUTCFullYear(year, month, day);
+  return date.setUTCHours(...timeValues);
+}
+
+// Milliseconds ahead of UTC for "Z", "+02", "+0200" or "+02:00"
+function parseOffset(offset: string): number {
+  if (offset.toUpperCase() === 'Z') {
+    return 0;
+  }
+  const digits = offset.replace(/\D/g, '').padEnd(4, '0');
+  const minutes = Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2));
+  return (offset[0] === '-' ? -minutes : minutes) * 60000;
+}
+
 /**
  * RnDate - A Date class extension that fixes Android date parsing issues in React Native.
  *
@@ -25,7 +57,8 @@ export class RnDate extends Date {
    *
    * @param {string | undefined} dateString - The date string to parse. Supports formats:
    *   - YYYY-MM-DD (date only)
-   *   - YYYY-MM-DD HH:MM:SS (date and time separated by space)
+   *   - YYYY-MM-DD HH:MM:SS (date and time separated by space, local time
+   *     unless it ends with Z or an offset such as +02:00)
    *   - YYYY-MM-DDTHH:MM:SS.sssZ (ISO 8601 format)
    *   - If undefined or empty, creates a date with the current date and time
    * @throws {TypeError} If dateString is not a string or undefined
@@ -112,36 +145,36 @@ export class RnDate extends Date {
 
       const month = monthValue - 1; // Convert to 0-based month
 
-      // Parse time components (HH:MM:SS)
-      const timeComponents = timePart.split(':');
-      let hours = 0,
-        minutes = 0,
-        seconds = 0,
-        milliseconds = 0;
+      // Parse time components (HH[:MM[:SS[.fff]]]), with an optional UTC offset
+      const time = timePart.match(TIME_PATTERN);
+      if (!time) {
+        // Another time format (e.g. "5:04 PM"), fall back to native parsing
+        const tempDate = new Date(trimmedDate);
+        this.setTime(tempDate.getTime());
+        return;
+      }
+      const [, hours, minutes = '0', seconds = '0', fraction = '', offset] =
+        time;
+      const timeValues: TimeValues = [
+        Number(hours),
+        Number(minutes),
+        Number(seconds),
+        // Pad or truncate milliseconds to 3 digits
+        Number(fraction.padEnd(3, '0').substring(0, 3)),
+      ];
 
-      if (timeComponents.length >= 1) {
-        hours = parseInt(timeComponents[0], 10);
-      }
-      if (timeComponents.length >= 2) {
-        minutes = parseInt(timeComponents[1], 10);
-      }
-      if (timeComponents.length >= 3) {
-        // Handle potential milliseconds (e.g., "SS.fff" or "SS")
-        const secondsPart = timeComponents[2];
-        const dotIndex = secondsPart.indexOf('.');
-        if (dotIndex !== -1) {
-          seconds = parseInt(secondsPart.substring(0, dotIndex), 10);
-          const msStr = secondsPart.substring(dotIndex + 1);
-          // Pad or truncate milliseconds to 3 digits
-          milliseconds = parseInt(msStr.padEnd(3, '0').substring(0, 3), 10);
-        } else {
-          seconds = parseInt(secondsPart, 10);
-        }
+      if (offset) {
+        this.setTime(
+          toUTCTime(year, month, day, timeValues) - parseOffset(offset),
+        );
+        return;
       }
 
       // Use local time for space-separated datetime (matching native behavior)
-      const tempDate = new Date(year, month, day, hours, minutes, seconds, milliseconds);
-      this.setTime(tempDate.getTime());
+      const tempDate = new Date(2000, 0, 1);
+      // The Date constructor reads the years 0 to 99 as 1900 to 1999
+      tempDate.setFullYear(year, month, day);
+      this.setTime(tempDate.setHours(...timeValues));
       return;
     }
 
@@ -171,8 +204,7 @@ export class RnDate extends Date {
       ) {
         const month = monthValue - 1; // Convert to 0-based month
         // Use Date.UTC to create UTC timestamp (matching native behavior)
-        const time = Date.UTC(year, month, day);
-        this.setTime(time);
+        this.setTime(toUTCTime(year, month, day));
         return;
       }
     }
@@ -201,7 +233,7 @@ export class RnDate extends Date {
   }
 
   /**
-   * Formats the date as a string in the format YYYY-MM-DD.
+   * Formats the date as a string in the format YYYY-MM-DD (UTC).
    *
    * @returns {string} The formatted date string
    *
@@ -212,14 +244,14 @@ export class RnDate extends Date {
    * ```
    */
   toDateFormat(): string {
-    const year = this.getUTCFullYear();
+    const year = String(this.getUTCFullYear()).padStart(4, '0');
     const month = String(this.getUTCMonth() + 1).padStart(2, '0');
     const day = String(this.getUTCDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   }
 
   /**
-   * Formats the date and time as a string in the format YYYY-MM-DD HH:MM:SS.
+   * Formats the date and time as a string in the format YYYY-MM-DD HH:MM:SS (local time).
    *
    * @returns {string} The formatted datetime string
    *
@@ -230,10 +262,13 @@ export class RnDate extends Date {
    * ```
    */
   toDateTimeFormat(): string {
-    const date = this.toDateFormat();
+    // Not toDateFormat(), which is in UTC and can be another day
+    const year = String(this.getFullYear()).padStart(4, '0');
+    const month = String(this.getMonth() + 1).padStart(2, '0');
+    const day = String(this.getDate()).padStart(2, '0');
     const hours = String(this.getHours()).padStart(2, '0');
     const minutes = String(this.getMinutes()).padStart(2, '0');
     const seconds = String(this.getSeconds()).padStart(2, '0');
-    return `${date} ${hours}:${minutes}:${seconds}`;
+    return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
   }
 }

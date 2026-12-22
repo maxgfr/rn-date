@@ -13,7 +13,7 @@ React Native on Android has inconsistent date parsing behavior compared to iOS a
 - **Consistent parsing** - Same behavior across iOS, Android, and web
 - **Multiple format support**:
   - Date-only: `YYYY-MM-DD`
-  - DateTime: `YYYY-MM-DD HH:MM:SS`
+  - DateTime: `YYYY-MM-DD HH:MM:SS`, with an optional `Z` or offset (`+02:00`)
   - ISO 8601: `YYYY-MM-DDTHH:MM:SS.sssZ`
 - **Utility methods** - Convenient formatting and validation
 
@@ -64,12 +64,12 @@ date.getHours();     // 17
 date.getMinutes();   // 4
 date.getSeconds();   // 3
 
-// Format methods
+// Format methods (in a UTC+1 time zone)
 date.toISOString();      // "2022-01-01T16:04:03.000Z" (UTC)
 date.toDateString();     // "Sat Jan 01 2022"
 date.toString();         // Full date string
 
-// Timestamp
+// Timestamp (in a UTC+1 time zone)
 date.getTime();          // 1641056643000
 ```
 
@@ -86,7 +86,7 @@ Creates a new RnDate instance.
 
 **Supported formats:**
 - `YYYY-MM-DD` - Date only (parsed as UTC)
-- `YYYY-MM-DD HH:MM:SS` - DateTime (parsed as local time)
+- `YYYY-MM-DD HH:MM:SS` - DateTime (parsed as local time, unless it ends with `Z` or an offset such as `+02:00`)
 - `YYYY-MM-DDTHH:MM:SS.sssZ` - ISO 8601 format (UTC)
 - `undefined` or `null` - Current date and time
 

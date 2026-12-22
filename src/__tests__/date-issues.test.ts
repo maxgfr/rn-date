@@ -108,6 +108,11 @@ describe('RnDate - Edge Cases and Issues', () => {
       expect(date.getSeconds()).toBe(59);
     });
 
+    it('should read 24:00:00 as the next midnight', () => {
+      const date = new RnDate('2022-01-31 24:00:00');
+      expect(date.toDateTimeFormat()).toBe('2022-02-01 00:00:00');
+    });
+
     it('should handle datetime with milliseconds if provided', () => {
       const date = new RnDate('2022-01-01 17:04:03.123');
       expect(date.getFullYear()).toBe(2022);
@@ -156,6 +161,47 @@ describe('RnDate - Edge Cases and Issues', () => {
     it('toDateTimeFormat() should format date and time', () => {
       const date = new RnDate('2022-01-01 17:04:03');
       expect(date.toDateTimeFormat()).toBe('2022-01-01 17:04:03');
+    });
+  });
+
+  describe('Local time formatting', () => {
+    it('toDateTimeFormat() should give back the local date near midnight', () => {
+      for (const value of ['2022-01-01 00:30:00', '2022-07-14 23:59:59']) {
+        expect(new RnDate(value).toDateTimeFormat()).toBe(value);
+      }
+    });
+
+    it('should keep local times on both sides of a DST change', () => {
+      for (const value of ['2022-03-27 01:59:59', '2022-03-27 03:00:00']) {
+        expect(new RnDate(value).toDateTimeFormat()).toBe(value);
+        expect(new RnDate(value).getTime()).toBe(new Date(value).getTime());
+      }
+    });
+  });
+
+  describe('DateTime with an offset or another time format', () => {
+    it.each([
+      ['2022-01-01 10:00:00Z', '2022-01-01T10:00:00.000Z'],
+      ['2022-01-01 10:00:00+02:00', '2022-01-01T08:00:00.000Z'],
+      ['2022-01-01 10:00:00.250-0530', '2022-01-01T15:30:00.250Z'],
+      ['2022-01-01 10:00:00+00', '2022-01-01T10:00:00.000Z'],
+    ])('should read the offset of %s', (value, expected) => {
+      expect(new RnDate(value).toISOString()).toBe(expected);
+    });
+
+    it('should not drop PM', () => {
+      expect(new RnDate('2022-01-01 5:04:03 PM').getHours()).toBe(17);
+    });
+  });
+
+  describe('Years below 100', () => {
+    it('should not be read as 1900 to 1999', () => {
+      expect(new RnDate('0099-01-01').toISOString()).toBe(
+        '0099-01-01T00:00:00.000Z',
+      );
+      expect(new RnDate('0099-06-01 12:00:00').toDateTimeFormat()).toBe(
+        '0099-06-01 12:00:00',
+      );
     });
   });
 
