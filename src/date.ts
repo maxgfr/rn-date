@@ -215,6 +215,30 @@ export class RnDate extends Date {
   }
 
   /**
+   * Creates a RnDate from a native Date or a timestamp.
+   *
+   * @param {Date | number} value - The Date or the milliseconds since the Unix epoch
+   * @returns {RnDate} A new RnDate for the same instant
+   * @throws {TypeError} If value is neither a Date nor a number
+   *
+   * @example
+   * ```ts
+   * RnDate.from(new Date());
+   * RnDate.from(1641053043000);
+   * ```
+   */
+  static from(value: Date | number): RnDate {
+    if (!(value instanceof Date) && typeof value !== 'number') {
+      throw new TypeError(
+        `RnDate.from expects a Date or a number, received ${typeof value}`,
+      );
+    }
+    const date = new RnDate();
+    date.setTime(Number(value));
+    return date;
+  }
+
+  /**
    * Checks if this RnDate represents a valid date.
    *
    * @returns {boolean} True if the date is valid, false otherwise
@@ -251,6 +275,26 @@ export class RnDate extends Date {
   }
 
   /**
+   * Formats the date as a string in the format YYYY-MM-DD (local time).
+   *
+   * @returns {string} The formatted date string
+   *
+   * @example
+   * ```ts
+   * // In Paris (UTC+1), where it is still 2021-12-31 in UTC
+   * const date = new RnDate('2022-01-01 00:30:00');
+   * date.toLocalDateFormat(); // "2022-01-01"
+   * date.toDateFormat(); // "2021-12-31"
+   * ```
+   */
+  toLocalDateFormat(): string {
+    const year = String(this.getFullYear()).padStart(4, '0');
+    const month = String(this.getMonth() + 1).padStart(2, '0');
+    const day = String(this.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  /**
    * Formats the date and time as a string in the format YYYY-MM-DD HH:MM:SS (local time).
    *
    * @returns {string} The formatted datetime string
@@ -262,13 +306,10 @@ export class RnDate extends Date {
    * ```
    */
   toDateTimeFormat(): string {
-    // Not toDateFormat(), which is in UTC and can be another day
-    const year = String(this.getFullYear()).padStart(4, '0');
-    const month = String(this.getMonth() + 1).padStart(2, '0');
-    const day = String(this.getDate()).padStart(2, '0');
+    const date = this.toLocalDateFormat();
     const hours = String(this.getHours()).padStart(2, '0');
     const minutes = String(this.getMinutes()).padStart(2, '0');
     const seconds = String(this.getSeconds()).padStart(2, '0');
-    return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+    return `${date} ${hours}:${minutes}:${seconds}`;
   }
 }

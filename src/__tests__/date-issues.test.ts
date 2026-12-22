@@ -205,6 +205,42 @@ describe('RnDate - Edge Cases and Issues', () => {
     });
   });
 
+  describe('toLocalDateFormat()', () => {
+    it('should give the local date, where toDateFormat() gives the UTC one', () => {
+      const date = new RnDate('2022-01-01 00:30:00');
+      expect(date.toLocalDateFormat()).toBe('2022-01-01');
+      expect(date.toDateFormat()).toBe('2021-12-31');
+    });
+  });
+
+  describe('RnDate.from()', () => {
+    it('should keep the instant of a Date or a timestamp', () => {
+      const native = new Date('2022-01-01T16:04:03.123Z');
+      for (const date of [RnDate.from(native), RnDate.from(+native)]) {
+        expect(date).toBeInstanceOf(RnDate);
+        expect(date.getTime()).toBe(native.getTime());
+        expect(date.toDateTimeFormat()).toBe('2022-01-01 17:04:03');
+      }
+    });
+
+    it('should not share state with the original Date', () => {
+      const native = new Date('2022-01-01T00:00:00.000Z');
+      const date = RnDate.from(native);
+      native.setTime(0);
+      expect(date.toDateFormat()).toBe('2022-01-01');
+    });
+
+    it('should be invalid for an invalid Date or NaN', () => {
+      expect(RnDate.from(new Date('invalid')).isValid()).toBe(false);
+      expect(RnDate.from(NaN).isValid()).toBe(false);
+    });
+
+    it('should throw TypeError for another type', () => {
+      // @ts-expect-error - Testing runtime error for invalid input
+      expect(() => RnDate.from('2022-01-01')).toThrow(TypeError);
+    });
+  });
+
   describe('Type error handling', () => {
     it('should throw TypeError for non-string input', () => {
       // @ts-expect-error - Testing runtime error for invalid input

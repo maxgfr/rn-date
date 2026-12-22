@@ -70,7 +70,7 @@ date.toDateString();     // "Sat Jan 01 2022"
 date.toString();         // Full date string
 
 // Timestamp (in a UTC+1 time zone)
-date.getTime();          // 1641056643000
+date.getTime();          // 1641053043000
 ```
 
 ## API Reference
@@ -114,6 +114,24 @@ const invalid = new RnDate('invalid-date');
 console.log(invalid.toString()); // "Invalid Date"
 ```
 
+### Static methods
+
+#### `RnDate.from(value: Date | number): RnDate`
+
+Creates a RnDate from a native `Date` or a timestamp in milliseconds.
+
+**Throws:**
+- `TypeError` - If `value` is neither a `Date` nor a number
+
+**Example:**
+
+```ts
+const date = RnDate.from(new Date('2022-01-01T16:04:03.000Z'));
+date.toDateFormat(); // "2022-01-01"
+
+RnDate.from(1641053043000).toISOString(); // "2022-01-01T16:04:03.000Z"
+```
+
 ### Methods
 
 #### `isValid(): boolean`
@@ -145,6 +163,21 @@ Formats the date as a string in the format `YYYY-MM-DD` (UTC).
 ```ts
 const date = new RnDate('2022-01-01 17:04:03');
 date.toDateFormat(); // "2022-01-01"
+```
+
+---
+
+#### `toLocalDateFormat(): string`
+
+Formats the date as a string in the format `YYYY-MM-DD` (local time). Near midnight, this can be another day than `toDateFormat()`, which is in UTC.
+
+**Returns:** `string` - The formatted date string
+
+**Example:**
+
+```ts
+const date = new RnDate('2022-01-01 00:30:00');
+date.toLocalDateFormat(); // "2022-01-01"
 ```
 
 ---
