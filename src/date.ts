@@ -333,6 +333,7 @@ export class RnDate extends Date {
    *
    * @example
    * ```ts
+   * // In Paris (UTC+1), where it is 16:04:03 in UTC
    * const date = new RnDate('2022-01-01 17:04:03');
    * date.toDateFormat(); // "2022-01-01"
    * ```
